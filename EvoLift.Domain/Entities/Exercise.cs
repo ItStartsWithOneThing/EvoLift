@@ -1,6 +1,4 @@
-﻿using EvoLift.Domain.Enums;
-
-namespace EvoLift.Domain.Entities
+﻿namespace EvoLift.Domain.Entities
 {
     public class Exercise
     {
@@ -9,7 +7,8 @@ namespace EvoLift.Domain.Entities
         public string? Image { get; set; }
         public bool IsPredefined { get; set; }
 
-        public Guid MuscleGroupId { get; set; }
-        public required MuscleGroup MuscleGroup { get; set; }
+        public ICollection<ExerciseMuscleGroup> ExerciseMuscleGroups { get; set; } = [];
+
+        public ICollection<WorkoutTemplateExercise> WorkoutTemplateExercises { get; set; } = [];
     }
 }

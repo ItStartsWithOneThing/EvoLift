@@ -2,41 +2,40 @@
 using EvoLift.Infrastructure;
 using Microsoft.Extensions.Logging;
 
-namespace EvoLift.App
+namespace EvoLift.App;
+
+public static class MauiProgram
 {
-    public static class MauiProgram
+    public static MauiApp CreateMauiApp()
     {
-        public static MauiApp CreateMauiApp()
-        {
-            var builder = MauiApp.CreateBuilder();
-            builder
-                .UseMauiApp<EvoLift.App.Application>()
-                .ConfigureFonts(fonts =>
-                {
-                    fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
-                    fonts.AddFont("OpenSans-Semibold.ttf", "OpenSansSemibold");
-                });
+        var builder = MauiApp.CreateBuilder();
+        builder
+            .UseMauiApp<EvoLift.App.Application>()
+            .ConfigureFonts(fonts =>
+            {
+                fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
+                fonts.AddFont("OpenSans-Semibold.ttf", "OpenSansSemibold");
+            });
 
 #if DEBUG
-    		builder.Logging.AddDebug();
+		builder.Logging.AddDebug();
 #endif
 
-            // UI
-            builder.Services.AddUi();
+        // UI
+        builder.Services.AddUi();
 
-            // Application
-            builder.Services.AddApplication();
+        // Application
+        builder.Services.AddApplication();
 
-            // Infrastructure
-            var databasePath = Path.Combine(FileSystem.AppDataDirectory, "EvoLift.db");
-            builder.Services.AddInfrastructure(databasePath);
+        // Infrastructure
+        var databasePath = Path.Combine(FileSystem.AppDataDirectory, "EvoLift.db");
+        builder.Services.AddInfrastructure(databasePath);
 
-            var app = builder.Build();
+        var app = builder.Build();
 
-            GlobalExceptionHandler.Initialize(
-                app.Services.GetRequiredService<ILoggerFactory>());
+        GlobalExceptionHandler.Initialize(
+            app.Services.GetRequiredService<ILoggerFactory>());
 
-            return app;
-        }
+        return app;
     }
 }

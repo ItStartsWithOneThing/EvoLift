@@ -1,9 +1,8 @@
-﻿namespace EvoLift.Domain.Enums
+﻿namespace EvoLift.Domain.Enums;
+
+public enum MeasurementSystems
 {
-    public enum MeasurementSystems
-    {
-        None = 0,
-        Metric = 1,
-        Imperial = 2
-    }
+    None = 0,
+    Metric = 1,
+    Imperial = 2
 }

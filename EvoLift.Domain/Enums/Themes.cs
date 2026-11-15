@@ -1,9 +1,8 @@
-﻿namespace EvoLift.Domain.Enums
+﻿namespace EvoLift.Domain.Enums;
+
+public enum Themes
 {
-    public enum Themes
-    {
-        None = 0,
-        Dark = 1,
-        Bright = 2
-    }
+    None = 0,
+    Dark = 1,
+    Bright = 2
 }
