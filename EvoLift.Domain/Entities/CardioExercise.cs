@@ -2,7 +2,7 @@
 
 public class CardioExercise
 {
-    public Guid Id { get; set; }
+    public int Id { get; set; }
     public required string Name { get; set; }
     public string? Image { get; set; }
     public bool IsPredefined { get; set; }

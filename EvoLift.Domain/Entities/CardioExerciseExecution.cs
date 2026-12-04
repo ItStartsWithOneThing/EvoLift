@@ -2,7 +2,7 @@
 
 public class CardioExerciseExecution
 {
-    public Guid Id { get; set; }
+    public int Id { get; set; }
     public int WorkoutSequenceNumber { get; set; }
     public int DistanceInMeters { get; set; }
     public int DurationInSeconds { get; set; }
@@ -12,9 +12,9 @@ public class CardioExerciseExecution
     public DateTime StartedAt { get; set; }
     public DateTime EndedAt { get; set; }
 
-    public Guid CardioExerciseId { get; set; }
+    public int CardioExerciseId { get; set; }
     public required CardioExercise CardioExercise { get; set; }
 
-    public Guid WorkoutId { get; set; }
+    public int WorkoutId { get; set; }
     public required Workout Workout { get; set; }
 }

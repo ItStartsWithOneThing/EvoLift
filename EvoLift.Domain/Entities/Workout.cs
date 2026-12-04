@@ -2,7 +2,7 @@
 
 public class Workout
 {
-    public Guid Id { get; set; }
+    public int Id { get; set; }
     public DateTime StartedAt { get; set; }
     public DateTime EndedAt { get; set; }
     public int DurationInSeconds { get; set; }
