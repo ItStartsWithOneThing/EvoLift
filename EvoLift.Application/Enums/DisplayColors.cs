@@ -1,6 +1,6 @@
-﻿namespace EvoLift.Domain.Enums;
+﻿namespace EvoLift.Application.Enums;
 
-public enum CalendarDisplayColors
+public enum DisplayColors
 {
     None = 0,
     Red = 1,

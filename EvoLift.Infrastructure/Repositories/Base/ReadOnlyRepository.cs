@@ -39,4 +39,10 @@ public class ReadOnlyRepository<TEntity>(EvoLiftDbContext context)
 
         return Entities.AnyAsync(predicate, cancellationToken);
     }
+
+    public Task<bool> AnyAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return Entities.AnyAsync(cancellationToken);
+    }
 }

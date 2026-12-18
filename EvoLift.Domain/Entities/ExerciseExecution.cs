@@ -7,11 +7,11 @@ public class ExerciseExecution
     public DateTime AddedAt { get; set; }
     public double OverallWeightInTons { get; set; }
 
-    public ICollection<Set>? Sets { get; set; }
+    public ICollection<Set> Sets { get; set; } = [];
 
     public int ExerciseId { get; set; }
-    public required Exercise Exercise { get; set; }
+    public Exercise Exercise { get; set; } = null!;
 
     public int WorkoutId { get; set; }
-    public required Workout Workout { get; set; }
+    public Workout Workout { get; set; } = null!;
 }

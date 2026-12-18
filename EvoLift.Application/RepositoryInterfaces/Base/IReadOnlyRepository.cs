@@ -21,4 +21,7 @@ public interface IReadOnlyRepository<TEntity> where TEntity : class
     Task<bool> AnyAsync(
         Expression<Func<TEntity, bool>> predicate,
         CancellationToken cancellationToken = default);
+
+    Task<bool> AnyAsync(
+        CancellationToken cancellationToken = default);
 }

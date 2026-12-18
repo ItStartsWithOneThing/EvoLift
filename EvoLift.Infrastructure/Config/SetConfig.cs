@@ -11,5 +11,6 @@ public class SetConfig : IEntityTypeConfiguration<Set>
         builder.HasKey(s => s.Id);
 
         builder.HasOne(s => s.ExerciseExecution);
+        builder.HasOne(s => s.ExerciseAchievement);
     }
 }

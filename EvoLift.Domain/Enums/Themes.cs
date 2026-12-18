@@ -4,5 +4,5 @@ public enum Themes
 {
     None = 0,
     Dark = 1,
-    Bright = 2
+    Light = 2
 }

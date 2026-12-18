@@ -11,4 +11,6 @@ public class Set
 
     public int ExerciseExecutionId { get; set; }
     public required ExerciseExecution ExerciseExecution { get; set; }
+
+    public ExerciseAchievement? ExerciseAchievement { get; set; }
 }

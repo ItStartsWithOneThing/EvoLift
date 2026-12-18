@@ -1,19 +1,19 @@
-﻿namespace EvoLift.Domain.Enums
+﻿namespace EvoLift.Domain.Enums;
+
+public enum MuscleGroups
 {
-    public enum MuscleGroups
-    {
-        Calfs = 1,
-        Hamstring,
-        Quads,
-        Abs,
-        Lats,
-        Traps,
-        Chest,
-        Biceps,
-        Triceps,
-        Forarms,
-        FrontDelts,
-        MidDelts,
-        BackDelts
-    }
+    Calfs = 1,
+    Hamstrings,
+    Quads,
+    Abs,
+    Lats,
+    Traps,
+    Chest,
+    Biceps,
+    Triceps,
+    Forearms,
+    FrontDelts,
+    MidDelts,
+    BackDelts,
+    Cardio
 }
