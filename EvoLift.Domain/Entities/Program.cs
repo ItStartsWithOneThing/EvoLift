@@ -7,5 +7,5 @@ public class Program
     public bool IsCurrent { get; set; }
     public DateTime CreatedAt { get; set; }
 
-    public required ICollection<WorkoutTemplate> WorkoutTemplates { get; set; }
+    public ICollection<WorkoutTemplate> WorkoutTemplates { get; set; } = [];
 }

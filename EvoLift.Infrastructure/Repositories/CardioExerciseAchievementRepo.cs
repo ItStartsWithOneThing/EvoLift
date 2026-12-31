@@ -13,6 +13,17 @@ public class CardioExerciseAchievementRepo : Repository<CardioExerciseAchievemen
     }
 
     public async Task<IReadOnlyCollection<CardioExerciseAchievement>?> GetCardioExerciseAchievements(
+        CancellationToken cancellationToken = default)
+    {
+        return await Entities
+            .Include(x => x.CardioExerciseExecution)
+                .ThenInclude(x => x.CardioExercise)
+            .Include(x => x.CardioExerciseExecution)
+                .ThenInclude(x => x.Workout)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<CardioExerciseAchievement?> GetCardioExerciseAchievement(
         Expression<Func<CardioExerciseAchievement, bool>> predicate,
         CancellationToken cancellationToken = default)
     {
@@ -23,7 +34,6 @@ public class CardioExerciseAchievementRepo : Repository<CardioExerciseAchievemen
                 .ThenInclude(x => x.CardioExercise)
             .Include(x => x.CardioExerciseExecution)
                 .ThenInclude(x => x.Workout)
-            .Where(predicate)
-            .ToListAsync(cancellationToken);
+            .FirstOrDefaultAsync(predicate, cancellationToken);
     }
 }

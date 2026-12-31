@@ -11,4 +11,5 @@ public class CardioExercise
     public DisplayColors DisplayColor { get; set; }
 
     public ICollection<WorkoutTemplateCardioExercise> WorkoutTemplateCardioExercises { get; set; } = [];
+    public ICollection<CardioExerciseExecution> CardioExerciseExecutions { get; set; } = [];
 }

@@ -11,8 +11,11 @@ public class WorkoutConfig : IEntityTypeConfiguration<Workout>
         builder.HasKey(w => w.Id);
 
         builder.HasMany(w => w.CardioExecutions)
-            .WithOne(c => c.Workout);
+            .WithOne(c => c.Workout)
+            .HasForeignKey(c => c.WorkoutId);
+
         builder.HasMany(w => w.ExerciseExecutions)
-            .WithOne(e => e.Workout);
+            .WithOne(e => e.Workout)
+            .HasForeignKey(e => e.WorkoutId);
     }
 }

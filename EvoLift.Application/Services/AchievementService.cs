@@ -26,10 +26,8 @@ public class AchievementService
 
         //There could be only one main achievement in the system: cardio or exercise
 
-        var mainExerciseAchievement = (await uow.ExerciseAchievementRepo.GetExerciseAchievements(
-            x => x.IsMainAchievement && x.IsCurrentForExercise))?.FirstOrDefault();
-        var mainCardioExerciseAchievement = (await uow.CardioExerciseAchievementRepo.GetCardioExerciseAchievements(
-            x => x.IsMainAchievement && x.IsCurrentForExercise))?.FirstOrDefault();
+        var mainExerciseAchievement = await uow.ExerciseAchievementRepo.GetExerciseAchievement(x => x.IsMainAchievement);
+        var mainCardioExerciseAchievement = await uow.CardioExerciseAchievementRepo.GetCardioExerciseAchievement(x => x.IsMainAchievement);
 
         string achievementResult = "";
         if (mainExerciseAchievement?.Set != null)
@@ -61,17 +59,15 @@ public class AchievementService
 
         var userSettings = await _userSettingsService.GetUserSettings();
 
-        var exerciseAchievements = (await uow.ExerciseAchievementRepo.GetExerciseAchievements(
-            x => x.IsCurrentForExercise));
-        var cardioAchievements = (await uow.CardioExerciseAchievementRepo.GetCardioExerciseAchievements(
-            x => x.IsCurrentForExercise));
+        var exerciseAchievements = await uow.ExerciseAchievementRepo.GetExerciseAchievements();
+        var cardioAchievements = await uow.CardioExerciseAchievementRepo.GetCardioExerciseAchievements();
 
         var result = new List<AchievementDto>();
 
         var exerciseAchievementsResult = exerciseAchievements?.Select(x => new AchievementDto
         {
             Id = x.Id,
-            WorkoutId = x.Set.ExerciseExecution.WorkoutId,
+            WorkoutId = x.Set!.ExerciseExecution!.WorkoutId,
             ExerciseName = x.Set.ExerciseExecution.Exercise.Name,
             ExecutionType = ExecutionType.Exercise,
             IsMainAchievement = x.IsMainAchievement,
@@ -82,7 +78,7 @@ public class AchievementService
         {
             Id = x.Id,
             WorkoutId = x.CardioExerciseExecution.WorkoutId,
-            ExerciseName = x.CardioExerciseExecution.CardioExercise.Name,
+            ExerciseName = x.CardioExerciseExecution.CardioExercise!.Name,
             ExecutionType = ExecutionType.Cardio,
             IsMainAchievement = x.IsMainAchievement,
             Result = GetCardioExerciseAchievementResult(x, userSettings.MeasurementSystem)
@@ -110,7 +106,7 @@ public class AchievementService
         {
             case ExecutionType.Exercise:
                 var oldExerciseAchievement = (await uow.ExerciseAchievementRepo.FindAsync(
-                    x => x.IsMainAchievement && x.IsCurrentForExercise))?.FirstOrDefault();
+                    x => x.IsMainAchievement))?.FirstOrDefault();
                 if (oldExerciseAchievement == null)
                 {
                     return false;
@@ -120,7 +116,7 @@ public class AchievementService
                 break;
             case ExecutionType.Cardio:
                 var oldCardioAchievement = (await uow.CardioExerciseAchievementRepo.FindAsync(
-                    x => x.IsMainAchievement && x.IsCurrentForExercise))?.FirstOrDefault();
+                    x => x.IsMainAchievement))?.FirstOrDefault();
                 if (oldCardioAchievement == null)
                 {
                     return false;
@@ -158,7 +154,7 @@ public class AchievementService
     {
         await using var uow = await _unitOfWorkFactory.CreateAsync();
         var exerciseAchievements = await uow.ExerciseAchievementRepo.FindAsync(
-            x => x.IsCurrentForExercise && setIds.Contains(x.SetId));
+            x => setIds.Contains(x.SetId));
 
         return exerciseAchievements.Select(x => new AchievementShortDto
         {
@@ -172,7 +168,7 @@ public class AchievementService
     {
         await using var uow = await _unitOfWorkFactory.CreateAsync();
         var cardioExerciseAchievements = await uow.CardioExerciseAchievementRepo.FindAsync(
-            x => x.IsCurrentForExercise && cardioExecutionIds.Contains(x.CardioExerciseExecutionId));
+            x => cardioExecutionIds.Contains(x.CardioExerciseExecutionId));
 
         return cardioExerciseAchievements.Select(x => new AchievementShortDto
         {
@@ -186,10 +182,8 @@ public class AchievementService
     {
         await using var uow = await _unitOfWorkFactory.CreateAsync();
 
-        var exerciseAchievements = await uow.ExerciseAchievementRepo.GetExerciseAchievements(
-            x => x.IsCurrentForExercise && workoutIds.Contains(x.Set.ExerciseExecution.WorkoutId));
-        var cardioExerciseAchievements = await uow.CardioExerciseAchievementRepo.GetCardioExerciseAchievements(
-            x => x.IsCurrentForExercise && workoutIds.Contains(x.CardioExerciseExecution.WorkoutId));
+        var exerciseAchievements = await uow.ExerciseAchievementRepo.GetExerciseAchievements();
+        var cardioExerciseAchievements = await uow.CardioExerciseAchievementRepo.GetCardioExerciseAchievements();
 
         var result = new Dictionary<int, bool>();
         if ((exerciseAchievements == null || exerciseAchievements.Count == 0)
@@ -200,11 +194,54 @@ public class AchievementService
 
         foreach(var workoutId in workoutIds)
         {
-            var hasExerciseAchievement = exerciseAchievements?.Any(x => x.Set.ExerciseExecution.WorkoutId == workoutId) ?? false;
+            var hasExerciseAchievement = exerciseAchievements?.Any(x => x.Set!.ExerciseExecution!.WorkoutId == workoutId) ?? false;
             var hasCardioAchievement = cardioExerciseAchievements?.Any(x => x.CardioExerciseExecution.WorkoutId == workoutId) ?? false;
             result[workoutId] = hasExerciseAchievement || hasCardioAchievement;
         }
         return result;
+    }
+
+    public async Task<ExerciseAchievement?> CreateExerciseAchievementIfRelevant(Set set, IUnitOfWork uow, CancellationToken cancellationToken = default)
+    {
+        if (set == null || set.ExerciseExecution == null)
+        {
+            return null;
+        }
+
+        var oldAchievement = await uow.ExerciseAchievementRepo.GetExerciseAchievement(x => x.ExerciseId == set.ExerciseExecution.ExerciseId, cancellationToken);
+        if (oldAchievement == null)
+        {
+            var newAchievement = new ExerciseAchievement
+            {
+                ExerciseId = set.ExerciseExecution.ExerciseId,
+                IsMainAchievement = false,
+                DateAchieved = DateTime.Now,
+                SetId = set.Id,
+                Set = set
+            };
+
+            uow.ExerciseAchievementRepo.Add(newAchievement);
+            return newAchievement;
+        }
+
+        if (IsNewSetAchievementBetter(oldAchievement.Set!, set))
+        {
+            var isMainAchievement = oldAchievement.IsMainAchievement;
+            uow.ExerciseAchievementRepo.Remove(oldAchievement);
+
+            var newAchievement = new ExerciseAchievement
+            {
+                Set = set,
+                SetId = set.Id,
+                ExerciseId = set.ExerciseExecution.ExerciseId,
+                IsMainAchievement = isMainAchievement,
+                DateAchieved = DateTime.Now
+            };
+            uow.ExerciseAchievementRepo.Add(newAchievement);
+            return newAchievement;
+        }
+
+        return null;
     }
 
     private static string GetExerciseAchievementResult(Set? set, MeasurementSystems measurementSystem)
@@ -217,9 +254,9 @@ public class AchievementService
         switch (measurementSystem)
         {
             case MeasurementSystems.Metric:
-                return set.WeightKg > 0 ? $"{set.WeightKg} kg x {set.Repetitions}" : $"{set.Repetitions}";
+                return set.WeightKg > 0 ? $"{set.WeightKg}kg x {set.Repetitions}" : $"{set.Repetitions}";
             case MeasurementSystems.Imperial:
-                return set.WeightKg > 0 ? $"{MeasurementHelper.KgToLbsString(set.WeightKg)} lbs x {set.Repetitions}" : $"{set.Repetitions}";
+                return set.WeightKg > 0 ? $"{MeasurementHelper.KgToLbsString(set.WeightKg)}lbs x {set.Repetitions}" : $"{set.Repetitions}";
             default:
                 return "";
         }
@@ -234,54 +271,83 @@ public class AchievementService
             return "";
         }
 
-        if (achievement.IsBestTempo)
+        if (achievement.AchievementType == Domain.Enums.CardioAchievementTypes.LongestDistance)
         {
             switch (measurementSystem)
             {
                 case MeasurementSystems.Metric:
-                    return $"{MeasurementHelper.MetersToKilometersString(achievement.CardioExerciseExecution.DistanceInMeters)} km in {FormatHelper.FormatDuration(achievement.CardioExerciseExecution.DurationInSeconds)}";
+                    return $"{MeasurementHelper.MetersToKilometersString(achievement.CardioExerciseExecution.DistanceInMeters)}km";
                 case MeasurementSystems.Imperial:
-                    return $"{MeasurementHelper.MetersToMilesString(achievement.CardioExerciseExecution.DistanceInMeters)} mi in {FormatHelper.FormatDuration(achievement.CardioExerciseExecution.DurationInSeconds)}";
+                    return $"{MeasurementHelper.MetersToMilesString(achievement.CardioExerciseExecution.DistanceInMeters)}mi";
                 default:
                     return "";
             }
         }
 
-        if (achievement.IsLongestDistance)
+        if (achievement.AchievementType == Domain.Enums.CardioAchievementTypes.LongestSession)
         {
-            switch (measurementSystem)
-            {
-                case MeasurementSystems.Metric:
-                    return $"{MeasurementHelper.MetersToKilometersString(achievement.CardioExerciseExecution.DistanceInMeters)} km";
-                case MeasurementSystems.Imperial:
-                    return $"{MeasurementHelper.MetersToMilesString(achievement.CardioExerciseExecution.DistanceInMeters)} mi";
-                default:
-                    return "";
-            }
+            return $"{FormatHelper.FormatDuration(achievement.CardioExerciseExecution.DurationInSeconds)}";
         }
 
-        if (achievement.IsLongestDistance)
-        {
-            switch (measurementSystem)
-            {
-                case MeasurementSystems.Metric:
-                    return $"{MeasurementHelper.MetersToKilometersString(achievement.CardioExerciseExecution.DistanceInMeters)} km";
-                case MeasurementSystems.Imperial:
-                    return $"{MeasurementHelper.MetersToMilesString(achievement.CardioExerciseExecution.DistanceInMeters)} mi";
-                default:
-                    return "";
-            }
-        }
-
-        // Fallback result if no specific achievement type is matched
+        // Fallback - Best Tempo as default
         switch (measurementSystem)
         {
             case MeasurementSystems.Metric:
-                return $"{MeasurementHelper.MetersToKilometersString(achievement.CardioExerciseExecution.DistanceInMeters)} km in {FormatHelper.FormatDuration(achievement.CardioExerciseExecution.DurationInSeconds)}";
+                var pace = MeasurementHelper.CalculatePacePerKm(achievement.CardioExerciseExecution.DistanceInMeters, achievement.CardioExerciseExecution.DurationInSeconds);
+                return $"{MeasurementHelper.MetersToKilometersString(achievement.CardioExerciseExecution.DistanceInMeters)}km" +
+                    $" in {FormatHelper.FormatDuration(achievement.CardioExerciseExecution.DurationInSeconds)}." +
+                    $" Average pace {FormatHelper.FormatDuration(pace.Seconds)}";
             case MeasurementSystems.Imperial:
-                return $"{MeasurementHelper.MetersToMilesString(achievement.CardioExerciseExecution.DistanceInMeters)} mi in {FormatHelper.FormatDuration(achievement.CardioExerciseExecution.DurationInSeconds)}";
+                var paceImperial = MeasurementHelper.CalculatePacePerMile(achievement.CardioExerciseExecution.DistanceInMeters, achievement.CardioExerciseExecution.DurationInSeconds);
+                return $"{MeasurementHelper.MetersToMilesString(achievement.CardioExerciseExecution.DistanceInMeters)}mi" +
+                    $" in {FormatHelper.FormatDuration(achievement.CardioExerciseExecution.DurationInSeconds)}." +
+                    $" Average pace {FormatHelper.FormatDuration(paceImperial.Seconds)}";
             default:
                 return "";
+        }
+    }
+
+    public static bool IsNewSetAchievementBetter(Set oldAchievementSet, Set newSet)
+    {
+        var weightDifference = newSet.WeightKg - oldAchievementSet.WeightKg;
+
+        if (Math.Abs(weightDifference) < MeasurementHelper.ToleranceKg)
+        {
+            return newSet.Repetitions > oldAchievementSet.Repetitions;
+        }
+
+        if (oldAchievementSet.Repetitions == newSet.Repetitions)
+        {
+            return weightDifference >= MeasurementHelper.ToleranceKg;
+        }
+
+        var oldEstimatedOneRepMax = MeasurementHelper.CalculateOneTimeMax(oldAchievementSet.WeightKg, oldAchievementSet.Repetitions);
+        var newEstimatedOneRepMax = MeasurementHelper.CalculateOneTimeMax(newSet.WeightKg, newSet.Repetitions);
+
+        return newEstimatedOneRepMax - oldEstimatedOneRepMax >= MeasurementHelper.ToleranceKg;
+    }
+
+    public static bool IsNewCardioExecutionAchievementBetter(
+        CardioExerciseExecution oldCardioExecution,
+        CardioExerciseExecution newCardioExecution,
+        Domain.Enums.CardioAchievementTypes achievementType)
+    {
+        switch (achievementType)
+        {
+            case Domain.Enums.CardioAchievementTypes.BestTempo:
+                var oldPace = MeasurementHelper.CalculatePacePerKm(
+                    oldCardioExecution.DistanceInMeters,
+                    oldCardioExecution.DurationInSeconds);
+                var newPace = MeasurementHelper.CalculatePacePerKm(
+                    newCardioExecution.DistanceInMeters,
+                    newCardioExecution.DurationInSeconds);
+                return newPace < oldPace;
+            case Domain.Enums.CardioAchievementTypes.LongestDistance:
+                return newCardioExecution.DistanceInMeters > oldCardioExecution.DistanceInMeters;
+            case Domain.Enums.CardioAchievementTypes.LongestSession:
+                return newCardioExecution.DurationInSeconds > oldCardioExecution.DurationInSeconds;
+            default:
+                return false;
         }
     }
 }

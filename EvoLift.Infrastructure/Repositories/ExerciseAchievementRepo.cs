@@ -13,19 +13,31 @@ public class ExerciseAchievementRepo : Repository<ExerciseAchievement>, IExercis
     }
 
     public async Task<IReadOnlyCollection<ExerciseAchievement>?> GetExerciseAchievements(
+        CancellationToken cancellationToken = default)
+    {
+        return await Entities
+            .Include(x => x.Set!)
+                .ThenInclude(x => x.ExerciseExecution!)
+                    .ThenInclude(x => x.Exercise)
+            .Include(x => x.Set!)
+                .ThenInclude(x => x.ExerciseExecution!)
+                    .ThenInclude(x => x.Workout)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<ExerciseAchievement?> GetExerciseAchievement(
         Expression<Func<ExerciseAchievement, bool>> predicate,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(predicate);
 
         return await Entities
-            .Include(x => x.Set)
-                .ThenInclude(x => x.ExerciseExecution)
+            .Include(x => x.Set!)
+                .ThenInclude(x => x.ExerciseExecution!)
                     .ThenInclude(x => x.Exercise)
-            .Include(x => x.Set)
-                .ThenInclude(x => x.ExerciseExecution)
+            .Include(x => x.Set!)
+                .ThenInclude(x => x.ExerciseExecution!)
                     .ThenInclude(x => x.Workout)
-            .Where(predicate)
-            .ToListAsync(cancellationToken);
+            .FirstOrDefaultAsync(predicate, cancellationToken);
     }
 }

@@ -13,7 +13,11 @@ public class ExerciseExecutionConfig : IEntityTypeConfiguration<ExerciseExecutio
         builder.HasMany(e => e.Sets);
 
         builder.HasOne(e => e.Workout)
-            .WithMany(w => w.ExerciseExecutions);
-        builder.HasOne(c => c.Exercise);
+            .WithMany(w => w.ExerciseExecutions)
+            .HasForeignKey(e => e.WorkoutId);
+
+        builder.HasOne(c => c.Exercise)
+            .WithMany(e => e.ExerciseExecutions)
+            .HasForeignKey(e => e.ExerciseId);
     }
 }

@@ -11,7 +11,7 @@ public class CardioExerciseAchievementConfig : IEntityTypeConfiguration<CardioEx
         builder.HasKey(ca => ca.Id);
 
         builder.HasOne(ca => ca.CardioExerciseExecution)
-            .WithOne(ce => ce.CardioExerciseAchievement)
-            .HasForeignKey<CardioExerciseAchievement>(ca => ca.CardioExerciseExecutionId);
+            .WithMany(ce => ce.CardioExerciseAchievements)
+            .HasForeignKey(ca => ca.CardioExerciseExecutionId);
     }
 }

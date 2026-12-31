@@ -10,5 +10,7 @@
         public ICollection<ExerciseMuscleGroup> ExerciseMuscleGroups { get; set; } = [];
 
         public ICollection<WorkoutTemplateExercise> WorkoutTemplateExercises { get; set; } = [];
+
+        public ICollection<ExerciseExecution> ExerciseExecutions { get; set; } = [];
     }
 }

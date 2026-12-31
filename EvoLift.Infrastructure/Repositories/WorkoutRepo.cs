@@ -18,7 +18,7 @@ public class WorkoutRepo : Repository<Workout>, IWorkoutRepo
             .Include(w => w.CardioExecutions)
                 .ThenInclude(c => c.CardioExercise)
             .Include(w => w.CardioExecutions)
-                .ThenInclude(c => c.CardioExerciseAchievement)
+                .ThenInclude(c => c.CardioExerciseAchievements)
             .Include(w => w.ExerciseExecutions)
                 .ThenInclude(ee => ee.Exercise)
                     .ThenInclude(ex => ex.ExerciseMuscleGroups)
@@ -39,7 +39,7 @@ public class WorkoutRepo : Repository<Workout>, IWorkoutRepo
             .Include(w => w.CardioExecutions)
                 .ThenInclude(c => c.CardioExercise)
             .Include(w => w.CardioExecutions)
-                .ThenInclude(c => c.CardioExerciseAchievement) //TODO: consider removing this include if not needed in the future
+                .ThenInclude(c => c.CardioExerciseAchievements) //TODO: consider removing this include if not needed in the future
             .Include(w => w.ExerciseExecutions)
                 .ThenInclude(ee => ee.Exercise)
                     .ThenInclude(ex => ex.ExerciseMuscleGroups)

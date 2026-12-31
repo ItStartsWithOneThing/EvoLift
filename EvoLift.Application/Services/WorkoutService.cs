@@ -9,6 +9,7 @@ namespace EvoLift.Application.Services;
 
 public class WorkoutService
 {
+    // TODO: Add logic
     private readonly UserSettingsService _userSettingsService;
     private readonly AchievementService _achievementService;
     private readonly IUnitOfWorkFactory _unitOfWorkFactory;
@@ -147,6 +148,279 @@ public class WorkoutService
         return await uow.SaveChangesAsync(cancellationToken) > 0;
     }
 
+    public async Task<(bool updated, bool hasCurrentAchievement)> UpdateSet(
+       int setId,
+       int? repetitions,
+       double? weight,
+       bool? isWarmup,
+       CancellationToken cancellationToken = default)
+    {
+        await using var uow = await _unitOfWorkFactory.CreateAsync();
+        var userSettings = await _userSettingsService.GetUserSettings(cancellationToken);
+        var set = await uow.SetRepo.GetSetWithAchievement(setId, cancellationToken);
+        if (set == null)
+        {
+            return (false, false);
+        }
+
+        double weightInKg;
+        if (weight != null)
+        {
+            weightInKg = userSettings.MeasurementSystem == MeasurementSystems.Metric ? weight.Value : MeasurementHelper.LbsToKg(weight.Value);
+        }
+        else
+        {
+            weightInKg = set.WeightKg;
+        }
+
+        var updatedSet = new Set()
+        {
+            Id = set.Id,
+            ExerciseExecutionSequenceNumber = set.ExerciseExecutionSequenceNumber,
+            Repetitions = repetitions ?? set.Repetitions,
+            WeightKg = weightInKg,
+            IsWarmup = isWarmup ?? set.IsWarmup,
+            AddedAt = set.AddedAt
+        };
+        var isUpdatedSetBetter = AchievementService.IsNewSetAchievementBetter(set, updatedSet);
+
+        set.Repetitions = updatedSet.Repetitions;
+        set.WeightKg = updatedSet.WeightKg;
+        set.IsWarmup = updatedSet.IsWarmup;
+
+        var successfullyUpdated = false;
+
+        if (set.ExerciseAchievement == null)
+        {
+            if (isUpdatedSetBetter) // New values are better than the old values
+            {
+                // Not related to the target Set
+                var currentExerciseAchievement = await uow.ExerciseAchievementRepo.GetExerciseAchievement(x => x.ExerciseId == set.ExerciseExecution!.ExerciseId, cancellationToken);
+                
+                if (currentExerciseAchievement == null)
+                {
+                    var newAchievement = new ExerciseAchievement()
+                    {
+                        ExerciseId = set.ExerciseExecution!.ExerciseId,
+                        DateAchieved = DateTime.Now,
+                        Set = set
+                    };
+
+                    set.ExerciseAchievement = newAchievement;
+                    uow.ExerciseAchievementRepo.Add(newAchievement);
+                    uow.SetRepo.Update(set);
+
+                    successfullyUpdated = await uow.SaveChangesAsync(cancellationToken) > 0;
+                    return successfullyUpdated ? (true, true) : (false, false);
+                }
+                else // Compare our Updated Set with the current achievement
+                {
+                    var isUpdatedBetterThanCurrent = AchievementService.IsNewSetAchievementBetter(currentExerciseAchievement.Set!, updatedSet);
+                    if (isUpdatedBetterThanCurrent)
+                    {
+                        var newAchievement = new ExerciseAchievement()
+                        {
+                            ExerciseId = set.ExerciseExecution!.ExerciseId,
+                            IsMainAchievement = currentExerciseAchievement.IsMainAchievement,
+                            DateAchieved = DateTime.Now,
+                            Set = set
+                        };
+
+                        set.ExerciseAchievement = newAchievement;
+
+                        uow.ExerciseAchievementRepo.Add(newAchievement);
+                        uow.ExerciseAchievementRepo.Remove(currentExerciseAchievement);
+                        uow.SetRepo.Update(set);
+
+                        successfullyUpdated = await uow.SaveChangesAsync(cancellationToken) > 0;
+                        return successfullyUpdated ? (true, true) : (false, false);
+                    }
+                    else
+                    {
+                        uow.SetRepo.Update(set);
+                        successfullyUpdated = await uow.SaveChangesAsync(cancellationToken) > 0;
+                        return successfullyUpdated ? (true, false) : (false, false);
+                    }
+                }
+            }
+            else
+            {
+                uow.SetRepo.Update(set);
+                successfullyUpdated = await uow.SaveChangesAsync(cancellationToken) > 0;
+                return successfullyUpdated ? (true, false) : (false, false);
+            }
+        }
+
+        uow.SetRepo.Update(set);
+
+        if (isUpdatedSetBetter) // Set already has achievement and new values are better than the old values
+        {
+            successfullyUpdated = await uow.SaveChangesAsync(cancellationToken) > 0;
+            return successfullyUpdated ? (true, true) : (false, true);
+        }
+        else
+        {
+            var allSetsForExercise = (await uow.SetRepo.GetSetsWithAchievements(x => x.ExerciseExecution!.ExerciseId == set.ExerciseExecution!.ExerciseId, cancellationToken)).ToList();
+
+            var bestSet = TakeBestSet(allSetsForExercise);
+            if (bestSet == null)
+            {
+                //TODO: Log inapropriate behaviour - no sets were found
+
+                successfullyUpdated = await uow.SaveChangesAsync(cancellationToken) > 0;
+                return successfullyUpdated ? (true, true) : (false, true);
+            }
+
+            if (bestSet.Id == set.Id) // Updated Set is the best one
+            {
+                successfullyUpdated = await uow.SaveChangesAsync(cancellationToken) > 0;
+                return successfullyUpdated ? (true, true) : (false, true);
+            }
+            else // Updated Set is not the best one
+            {
+                var newAchievement = new ExerciseAchievement()
+                {
+                    ExerciseId = bestSet.ExerciseExecution!.ExerciseId,
+                    IsMainAchievement = set.ExerciseAchievement.IsMainAchievement,
+                    DateAchieved = DateTime.Now,
+                    Set = bestSet
+                };
+                uow.ExerciseAchievementRepo.Remove(set.ExerciseAchievement);
+                set.ExerciseAchievement = null;
+
+                uow.ExerciseAchievementRepo.Add(newAchievement);
+
+                successfullyUpdated = await uow.SaveChangesAsync(cancellationToken) > 0;
+                return successfullyUpdated ? (true, false) : (false, false);
+                //TODO: Consider to check whether a new best achievement is present in a current workout and add logo
+            }
+        }
+    }
+
+    public async Task<bool> UpdateCardioExecution(CardioExerciseExecutionUpdateDto execution, CancellationToken cancellationToken)
+    {
+        await using var uow = await _unitOfWorkFactory.CreateAsync();
+        var cardioExecutionOld = await uow.CardioExerciseExecutionRepo.GetCardioExerciseExecutionWithAchievements(execution.Id, cancellationToken);
+        if (cardioExecutionOld == null)
+        {
+            return false; //TODO: consider throw exception and log it
+        }
+
+        var userSettings = await _userSettingsService.GetUserSettings(cancellationToken);
+
+        var updatedCardioExerciseExecution = new CardioExerciseExecution()
+        {
+            Incline = execution.Incline ?? cardioExecutionOld.Incline,
+            AverageHeartRate = execution.AverageHeartRate ?? cardioExecutionOld.AverageHeartRate,
+            StartedAt = execution.StartedAt ?? cardioExecutionOld.StartedAt,
+            EndedAt = execution.EndedAt ?? cardioExecutionOld.EndedAt
+        };
+        updatedCardioExerciseExecution.DurationInSeconds = (int)((updatedCardioExerciseExecution.EndedAt - updatedCardioExerciseExecution.StartedAt)?.TotalSeconds ?? 0);
+        switch (userSettings.MeasurementSystem)
+        {
+            case MeasurementSystems.Metric:
+                updatedCardioExerciseExecution.DistanceInMeters = execution.Distance ?? cardioExecutionOld.DistanceInMeters;
+                break;
+            case MeasurementSystems.Imperial:
+                if (execution.Distance.HasValue)
+                {
+                    updatedCardioExerciseExecution.DistanceInMeters = MeasurementHelper.YardsToMeters(execution.Distance.Value);
+                }
+                else
+                {
+                    updatedCardioExerciseExecution.DistanceInMeters = cardioExecutionOld.DistanceInMeters;
+                }
+                break;
+        }
+
+        var allCardioExecutionsForExercise = (await uow.CardioExerciseExecutionRepo.GetCardioExerciseExecutionsWithAchievements(
+            x => x.CardioExerciseId == cardioExecutionOld.CardioExerciseId && x.Id != cardioExecutionOld.Id, cancellationToken)).ToList();
+
+        #region BestTempoContext
+        var newTempoBetterThanOld = 
+            MeasurementHelper.CalculatePacePerKm(
+                updatedCardioExerciseExecution.DistanceInMeters,
+                updatedCardioExerciseExecution.DurationInSeconds)
+            < 
+            MeasurementHelper.CalculatePacePerKm(
+                cardioExecutionOld.DistanceInMeters,
+                cardioExecutionOld.DurationInSeconds);
+
+        var cardioExecutionOldAchievement = cardioExecutionOld.CardioExerciseAchievements.FirstOrDefault(x => x.AchievementType == Domain.Enums.CardioAchievementTypes.BestTempo);
+        if (cardioExecutionOldAchievement != null) // Target execution has BestTempo achievement
+        {
+            if (!newTempoBetterThanOld)
+            {
+                var bestTempoExecution = TakeBestCardioExecution(allCardioExecutionsForExercise, Domain.Enums.CardioAchievementTypes.BestTempo);
+                // If bestTempoExecution is null, then no changes to achievements
+                // Otherwise, compare best with current and update accordingly
+                // Updated execution is the best one, then do nothing, otherwise update the achievement to the best one
+                if (bestTempoExecution != null) 
+                {
+                    var isUpdatedExecutionHasBestTempo = 
+                            MeasurementHelper.CalculatePacePerKm(
+                                updatedCardioExerciseExecution.DistanceInMeters,
+                                updatedCardioExerciseExecution.DurationInSeconds)
+                            < 
+                            MeasurementHelper.CalculatePacePerKm(
+                                bestTempoExecution.DistanceInMeters,
+                                bestTempoExecution.DurationInSeconds);
+
+                    if (!isUpdatedExecutionHasBestTempo)
+                    {
+                        var newBestTempoAchievement = new CardioExerciseAchievement()
+                        {
+                            CardioExerciseId = bestTempoExecution.CardioExerciseId,
+                            IsMainAchievement = cardioExecutionOldAchievement.IsMainAchievement,
+                            AchievementType = Domain.Enums.CardioAchievementTypes.BestTempo,
+                            DateAchieved = DateTime.Now,
+                            CardioExerciseExecutionId = bestTempoExecution.Id
+                        };
+                        uow.CardioExerciseAchievementRepo.Add(newBestTempoAchievement);
+                        uow.CardioExerciseAchievementRepo.Remove(cardioExecutionOldAchievement);
+                        cardioExecutionOld.CardioExerciseAchievements.Remove(cardioExecutionOldAchievement);
+                    }
+                }
+            }
+        }
+        else
+        {
+            var currentBestTempoAchievement = await uow.CardioExerciseAchievementRepo.GetCardioExerciseAchievement(
+                x => x.CardioExerciseId == cardioExecutionOld.CardioExerciseId
+                    && x.AchievementType == Domain.Enums.CardioAchievementTypes.BestTempo,
+                cancellationToken);
+            if (newTempoBetterThanOld)
+            {
+                currentBestTempoAchievement.CardioExerciseExecutionId = cardioExecutionOld.Id;
+                uow.CardioExerciseAchievementRepo.Update(currentBestTempoAchievement);
+            }
+        }
+        #endregion
+
+        // LongestSession context
+
+        // LongestDistance context
+
+        // Take current execution achievements
+        // Go through all achievements and check whether which we have
+        // Retreive all similar type achievements for this exercise
+        // Go through execution achievements and compare new and old values (When we have achievement)
+        //      If new better - update only value for execution
+        //      If old better - remove existing one and compare with all similar type achievements for this exercise and add new achievement if relevant
+        // Execution doesn't have any achievemnts
+        //      If new better - compare with all similar type achievements for this exercise and add new achievement and remove old if relevant
+        //      If old better - update only value for execution
+
+        cardioExecutionOld.DistanceInMeters = execution.DistanceInMeters ?? cardioExecutionOld.DistanceInMeters;
+        cardioExecutionOld.Incline = execution.Incline ?? cardioExecutionOld.Incline;
+        cardioExecutionOld.AverageHeartRate = execution.AverageHeartRate ?? cardioExecutionOld.AverageHeartRate;
+        cardioExecutionOld.StartedAt = execution.StartedAt ?? cardioExecutionOld.StartedAt;
+        cardioExecutionOld.EndedAt = execution.EndedAt ?? cardioExecutionOld.EndedAt;
+
+        uow.CardioExerciseExecutionRepo.Update(cardioExecutionOld);
+        return await uow.SaveChangesAsync(cancellationToken) > 0;
+    }
+
     public async Task<bool> AddSet(
         int workoutId,
         int exerciseExecutionId,
@@ -172,7 +446,7 @@ public class WorkoutService
 
         var newSet = new Set()
         {
-            ExerciseExecutionSequenceNumber = exerciseExecution.Sets.Max(x => x.ExerciseExecutionSequenceNumber) + 1,
+            ExerciseExecutionSequenceNumber = exerciseExecution.Sets.Select(x => x.ExerciseExecutionSequenceNumber).DefaultIfEmpty(0).Max() + 1,
             Repetitions = repetitions,
             WeightKg = weightInKg,
             IsWarmup = isWarmup,
@@ -180,6 +454,13 @@ public class WorkoutService
             ExerciseExecution = exerciseExecution,
             ExerciseExecutionId = exerciseExecution.Id
         };
+
+        var achievement = await _achievementService.CreateExerciseAchievementIfRelevant(newSet, uow, cancellationToken);
+        if (achievement != null)
+        {
+            newSet.ExerciseAchievement = achievement;
+        }
+
         exerciseExecution.Sets.Add(newSet);
         uow.ExerciseExecutionRepo.Update(exerciseExecution);
         return await uow.SaveChangesAsync(cancellationToken) > 0;
@@ -209,10 +490,11 @@ public class WorkoutService
             var newExerciseExecution = new ExerciseExecution()
             {
                 WorkoutSequenceNumber = Enumerable
-                    .Max([
-                        workout.ExerciseExecutions.Max(x => x.WorkoutSequenceNumber),
-                        workout.CardioExecutions.Max(x => x.WorkoutSequenceNumber)
-                        ]) + 1,
+                    .Max(new[]
+                    {
+                        workout.ExerciseExecutions.Select(x => x.WorkoutSequenceNumber).DefaultIfEmpty(0).Max(),
+                        workout.CardioExecutions.Select(x => x.WorkoutSequenceNumber).DefaultIfEmpty(0).Max()
+                    }) + 1,
                 ExerciseId = exerciseId,
                 WorkoutId = workoutId,
                 AddedAt = DateTime.Now
@@ -252,10 +534,11 @@ public class WorkoutService
             var newCardioExecution = new CardioExerciseExecution()
             {
                 WorkoutSequenceNumber = Enumerable
-                    .Max([
-                        workout.ExerciseExecutions.Max(x => x.WorkoutSequenceNumber),
-                        workout.CardioExecutions.Max(x => x.WorkoutSequenceNumber)
-                        ]) + 1,
+                    .Max(new[]
+                    {
+                        workout.ExerciseExecutions.Select(x => x.WorkoutSequenceNumber).DefaultIfEmpty(0).Max(),
+                        workout.CardioExecutions.Select(x => x.WorkoutSequenceNumber).DefaultIfEmpty(0).Max()
+                    }) + 1,
                 CardioExerciseId = exerciseId,
                 WorkoutId = workoutId,
                 AddedAt = DateTime.Now
@@ -283,59 +566,7 @@ public class WorkoutService
         return null;
     }
 
-    public async Task<bool> UpdateSet(
-        int setId,
-        int? repetitions,
-        double? weight,
-        bool? isWarmup,
-        CancellationToken cancellationToken = default)
-    {
-        await using var uow = await _unitOfWorkFactory.CreateAsync();
-        var userSettings = await _userSettingsService.GetUserSettings(cancellationToken);
-        var set = await uow.SetRepo.GetByIdAsync(setId, cancellationToken);
-        if (set == null)
-        {
-            return false;
-        }
-
-        double weightInKg;
-        if (weight != null)
-        {
-            weightInKg = userSettings.MeasurementSystem == MeasurementSystems.Metric ? weight.Value : MeasurementHelper.LbsToKg(weight.Value);
-        }
-        else
-        {
-            weightInKg = set.WeightKg;
-        }
-
-        set.Repetitions = repetitions ?? set.Repetitions;
-        set.WeightKg = weightInKg;
-        set.IsWarmup = isWarmup ?? set.IsWarmup;
-
-        uow.SetRepo.Update(set);
-        return await uow.SaveChangesAsync(cancellationToken) > 0;
-    }
-
-    public async Task<bool> UpdateCardioExecution(CardioExerciseExecutionUpdateDto execution, CancellationToken cancellationToken)
-    {
-        await using var uow = await _unitOfWorkFactory.CreateAsync();
-        var cardioExecutionEntity = await uow.CardioExerciseExecutionRepo.GetByIdAsync(execution.Id, cancellationToken);
-        if (cardioExecutionEntity == null)
-        {
-            return false;
-        }
-
-        cardioExecutionEntity.DistanceInMeters = execution.DistanceInMeters ?? cardioExecutionEntity.DistanceInMeters;
-        cardioExecutionEntity.AveragePace = execution.AveragePace ?? cardioExecutionEntity.AveragePace;
-        cardioExecutionEntity.Incline = execution.Incline ?? cardioExecutionEntity.Incline;
-        cardioExecutionEntity.AverageHeartRate = execution.AverageHeartRate ?? cardioExecutionEntity.AverageHeartRate;
-        cardioExecutionEntity.StartedAt = execution.StartedAt ?? cardioExecutionEntity.StartedAt;
-        cardioExecutionEntity.EndedAt = execution.EndedAt ?? cardioExecutionEntity.EndedAt;
-
-        uow.CardioExerciseExecutionRepo.Update(cardioExecutionEntity);
-        return await uow.SaveChangesAsync(cancellationToken) > 0;
-    }
-
+    // TODO : If delete current achievement, check all SETS in order to get the best SET and add new achievement/Update existing.
     public async Task<bool> DeleteSet(int workoutId, int exerciseExecutionId, int setId, CancellationToken cancellationToken)
     {
         await using var uow = await _unitOfWorkFactory.CreateAsync();
@@ -419,7 +650,7 @@ public class WorkoutService
                     ExecutionId = cardioExecution.Id,
                     ExecutionType = ExecutionType.Cardio,
                     WorkoutSequenceNumber = cardioExecution.WorkoutSequenceNumber,
-                    ExerciseName = cardioExecution.CardioExercise.Name,
+                    ExerciseName = cardioExecution.CardioExercise!.Name,
                     Image = cardioExecution.CardioExercise.Image,
                     IsPredefined = cardioExecution.CardioExercise.IsPredefined,
                     TargetMuscleGroup = MuscleGroups.Cardio,
@@ -427,14 +658,16 @@ public class WorkoutService
                     DisplayColor = (DisplayColors)cardioExecution.CardioExercise.DisplayColor,
                     Distance = currentMeasurementSystem == MeasurementSystems.Metric 
                         ? cardioExecution.DistanceInMeters 
-                        : MeasurementHelper.MetersToFootsDouble(cardioExecution.DistanceInMeters),
+                        : MeasurementHelper.MetersToYards(cardioExecution.DistanceInMeters),
                     DurationInSeconds = cardioExecution.DurationInSeconds,
-                    AveragePace = cardioExecution.AveragePace,
+                    AveragePace = currentMeasurementSystem == MeasurementSystems.Metric 
+                        ? MeasurementHelper.CalculatePacePerKm(cardioExecution.DistanceInMeters, cardioExecution.DurationInSeconds)
+                        : MeasurementHelper.CalculatePacePerMile(cardioExecution.DistanceInMeters, cardioExecution.DurationInSeconds),
                     Incline = cardioExecution.Incline,
                     AverageHeartRate = cardioExecution.AverageHeartRate,
                     StartedAt = cardioExecution.StartedAt,
                     EndedAt = cardioExecution.EndedAt,
-                    HasCardioAchievement = cardioExecution.CardioExerciseAchievement != null && cardioExecution.CardioExerciseAchievement.IsCurrentForExercise
+                    HasCardioAchievement = cardioExecution.CardioExerciseAchievements != null && cardioExecution.CardioExerciseAchievements.Any()
                 };
                 result.Add(dto);
             }
@@ -534,11 +767,11 @@ public class WorkoutService
 
         if (measurementSystem == MeasurementSystems.Metric)
         {
-            description += $" {MeasurementHelper.MetersToKilometersString(execution.Distance)} km in {FormatHelper.FormatDuration(execution.DurationInSeconds)}";
+            description += $" {MeasurementHelper.MetersToKilometersString(execution.Distance)}km in {FormatHelper.FormatDuration(execution.DurationInSeconds)}";
         }
         else if (measurementSystem == MeasurementSystems.Imperial)
         {
-            description += $" {MeasurementHelper.FootsToMilesString(execution.Distance)} mi in {FormatHelper.FormatDuration(execution.DurationInSeconds)}";
+            description += $" {MeasurementHelper.YardsToMilesString(execution.Distance)}mi in {FormatHelper.FormatDuration(execution.DurationInSeconds)}";
         }
         return description;
     }
@@ -579,7 +812,48 @@ public class WorkoutService
         return result;
     }
 
+    private static Set? TakeBestSet(IReadOnlyList<Set> sets)
+    {
+        if (sets == null || sets.Count == 0)
+        {
+            return null;
+        }
 
+        var bestSetIndex = 0;
+        var bestSet = sets[bestSetIndex];
+        for (int i = 1; i < sets.Count; i++)
+        {
+            var currentSet = sets[i];
+            if (AchievementService.IsNewSetAchievementBetter(bestSet, currentSet))
+            {
+                bestSetIndex = i;
+                bestSet = currentSet;
+            }
+        }
+        return sets[bestSetIndex];
+    }
+
+    private static CardioExerciseExecution? TakeBestCardioExecution(
+        IReadOnlyList<CardioExerciseExecution> executions,
+        Domain.Enums.CardioAchievementTypes achievementType)
+    {
+        if (executions == null || executions.Count == 0)
+        {
+            return null;
+        }
+        var bestExecutionIndex = 0;
+        var bestExecution = executions[bestExecutionIndex];
+        for (int i = 1; i < executions.Count; i++)
+        {
+            var currentExecution = executions[i];
+            if (AchievementService.IsNewCardioExecutionAchievementBetter(bestExecution, currentExecution, achievementType))
+            {
+                bestExecutionIndex = i;
+                bestExecution = currentExecution;
+            }
+        }
+        return executions[bestExecutionIndex];
+    }
 
 
     // TODO: REMOVE. THIS METHOD SERVES AS AN EXAMPLE OF HOW TO GET MAIN MUSCLE GROUPS FROM EXECUTIONS. IT'S NOT USED IN THE CURRENT IMPLEMENTATION.

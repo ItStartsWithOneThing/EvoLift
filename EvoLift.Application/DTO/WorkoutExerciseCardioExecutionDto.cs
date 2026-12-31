@@ -17,11 +17,11 @@ public class WorkoutExerciseCardioExecutionDto
     // Cardio-specific properties
     public double Distance { get; set; }
     public int DurationInSeconds { get; set; }
-    public int? AveragePace { get; set; }
+    public TimeSpan? AveragePace { get; set; }
     public int? Incline { get; set; }
     public int? AverageHeartRate { get; set; }
-    public DateTime StartedAt { get; set; }
-    public DateTime EndedAt { get; set; }
+    public DateTime? StartedAt { get; set; }
+    public DateTime? EndedAt { get; set; }
     public bool HasCardioAchievement { get; set; }
 
     // Exercise-specific properties

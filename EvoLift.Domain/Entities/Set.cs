@@ -10,7 +10,7 @@ public class Set
     public DateTime AddedAt { get; set; }
 
     public int ExerciseExecutionId { get; set; }
-    public required ExerciseExecution ExerciseExecution { get; set; }
+    public ExerciseExecution? ExerciseExecution { get; set; }
 
     public ExerciseAchievement? ExerciseAchievement { get; set; }
 }

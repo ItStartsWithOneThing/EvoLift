@@ -15,6 +15,7 @@ public class WorkoutTemplateConfig : IEntityTypeConfiguration<WorkoutTemplate>
         builder.HasMany(w => w.WorkoutTemplateExercises)
             .WithOne(wte => wte.WorkoutTemplate)
             .HasForeignKey(wte => wte.WorkoutTemplateId);
+
         builder.HasMany(w => w.WorkoutTemplateCardioExercises)
             .WithOne(wtce => wtce.WorkoutTemplate)
             .HasForeignKey(wtce => wtce.WorkoutTemplateId);

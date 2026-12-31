@@ -12,6 +12,6 @@ public class ProgramConfig : IEntityTypeConfiguration<Program>
 
         builder.HasMany(p => p.WorkoutTemplates)
             .WithOne(w => w.Program)
-            .OnDelete(DeleteBehavior.NoAction); //TODO: Consider setup the behavior for deleting
+            .HasForeignKey(w => w.ProgramId);
     }
 }

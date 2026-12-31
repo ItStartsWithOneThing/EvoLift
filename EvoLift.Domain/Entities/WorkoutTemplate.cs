@@ -10,5 +10,5 @@ public class WorkoutTemplate
     public ICollection<WorkoutTemplateCardioExercise> WorkoutTemplateCardioExercises { get; set; } = [];
 
     public int ProgramId { get; set; }
-    public required Program Program { get; set; }
+    public Program? Program { get; set; }
 }
